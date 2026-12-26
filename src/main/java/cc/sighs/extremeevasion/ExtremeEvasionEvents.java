@@ -4,7 +4,6 @@ import cc.sighs.extremeevasion.compat.roll.RollCompat;
 import cc.sighs.extremeevasion.event.ExtremeCounterAttackEvent;
 import cc.sighs.extremeevasion.event.ExtremeEvasionTriggeredEvent;
 import cc.sighs.extremeevasion.handler.EvasionData;
-import cc.sighs.extremeevasion.handler.ProjectileData;
 import cc.sighs.extremeevasion.handler.TaCZHandler;
 import cc.sighs.extremeevasion.network.ExtremeEvasionNetwork;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,10 +16,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -110,28 +107,6 @@ public final class ExtremeEvasionEvents {
         }
 
         if (isBulletTimeInvulnerable(player) || consumeBlocked(player)) {
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onProjectileImpact(ProjectileImpactEvent event) {
-        var rayTraceResult = event.getRayTraceResult();
-        if (!(rayTraceResult instanceof EntityHitResult entityHitResult)) return;
-
-        var entity = entityHitResult.getEntity();
-        var projectile = event.getProjectile();
-        var projectileData = (ProjectileData) projectile;
-        if (entity == projectileData.extremeEvasion$getIgnoreForEntity()) {
-            event.setCanceled(true);
-            return;
-        }
-        if (!(entity instanceof ServerPlayer player) || !hasActiveExtremeEvasionWindow(player)) return;
-
-        var owner = projectile.getOwner();
-        var living = owner instanceof LivingEntity ? (LivingEntity) owner : null;
-        if (tryTriggerExtremeEvasion(player, projectile.damageSources().mobProjectile(projectile, living))) {
-            projectileData.extremeEvasion$setIgnoreForEntity(player);
             event.setCanceled(true);
         }
     }
