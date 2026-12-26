@@ -7,7 +7,6 @@
     "EntityMixin",
     "PlayerAttackStrengthMixin",
     "PlayerDataMixin",
-    "ProjectileDataMixin",
     "ServerLevelMixin",
     "UtilMixin"
   ],
