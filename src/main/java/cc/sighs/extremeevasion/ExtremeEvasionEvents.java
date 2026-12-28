@@ -27,6 +27,8 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.UUID;
+
 @Mod.EventBusSubscriber(modid = ExtremeEvasion.MODID)
 public final class ExtremeEvasionEvents {
     @SubscribeEvent
@@ -43,7 +45,9 @@ public final class ExtremeEvasionEvents {
         active = data.extremeEvasion$isWindowActive();
         decrementRemainingTicks(data);
         clearExpiredCounterAttack(player, data);
-        clearExpiredActiveCounterAttack(player, data);
+        if (!Config.enableExtremeCounterAttackFullTick && data.extremeEvasion$isCounterAttackActive()) {
+            finishActiveCounterAttack(player, data);
+        }
         clearExpiredBulletTimeInvulnerability(data);
         consumeBlocked(player);
 
@@ -87,6 +91,22 @@ public final class ExtremeEvasionEvents {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !Config.enableExtremeCounterAttackFullTick) {
+            return;
+        }
+
+        int tick = event.getServer().getTickCount();
+        for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+            EvasionData data = getData(player);
+            if (data.extremeEvasion$isCounterAttackActive()
+                    && tick - data.extremeEvasion$getCounterAttackActivationTick() > 0) {
+                finishActiveCounterAttack(player, data);
+            }
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingPreAttack(LivingAttackEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
@@ -119,7 +139,12 @@ public final class ExtremeEvasionEvents {
         }
 
         EvasionData data = getData(player);
-        clearActiveCounterAttack(data);
+        if (data.extremeEvasion$isCounterAttackActive()) {
+            if (Config.enableExtremeCounterAttackFullTick) {
+                return;
+            }
+            finishActiveCounterAttack(player, data);
+        }
         if (!hasCounterAttack(player, data)) {
             return;
         }
@@ -133,10 +158,7 @@ public final class ExtremeEvasionEvents {
             return;
         }
 
-        data.extremeEvasion$setCounterAttackActive(true);
-        data.extremeEvasion$setCounterAttackActiveTick(true);
-        data.extremeEvasion$setCounterAttackTargetUuid(event.getTarget().getUUID());
-        consumeCounterAttack(data);
+        activateCounterAttack(serverPlayer, data, event.getTarget().getUUID());
     }
 
     @SubscribeEvent
@@ -168,26 +190,25 @@ public final class ExtremeEvasionEvents {
         if (!data.extremeEvasion$isCounterAttackActive()
                 && hasCounterAttack(player, data)
                 && Config.EXTREME_COUNTER_ATTACK_DAMAGE_TYPES.contains(event.getSource().type())) {
-            data.extremeEvasion$setCounterAttackActive(true);
-            data.extremeEvasion$setCounterAttackActiveTick(true);
-            data.extremeEvasion$setCounterAttackTargetUuid(event.getEntity().getUUID());
-            consumeCounterAttack(data);
+            activateCounterAttack(player, data, event.getEntity().getUUID());
             activatedByDamageType = true;
         }
-        if (!data.extremeEvasion$isCounterAttackActive() || !isActiveCounterAttackTarget(event.getEntity(), data)) {
+        boolean fullTick = Config.enableExtremeCounterAttackFullTick;
+        if (!data.extremeEvasion$isCounterAttackActive()
+                || (!fullTick && !isActiveCounterAttackTarget(event.getEntity(), data))) {
             return;
         }
 
-        if (activatedByDamageType && Config.enableExtremeCounterAttackCritical) {
+        boolean indirectDamage = event.getSource().getDirectEntity() != player;
+        if (Config.enableExtremeCounterAttackCritical && (activatedByDamageType || (fullTick && indirectDamage))) {
             event.setAmount(event.getAmount() * 1.5F);
             player.crit(event.getEntity());
         }
         if (Config.enableExtremeCounterAttackArmorPiercing) {
             event.setAmount(getArmorPiercingHurtAmount(event.getEntity(), event.getAmount()));
         }
-        clearActiveCounterAttack(data);
-        if (!hasCounterAttack(player, data)) {
-            ExtremeEvasionNetwork.sendCounterAttack(player, false);
+        if (!fullTick) {
+            finishActiveCounterAttack(player, data);
         }
     }
 
@@ -416,12 +437,16 @@ public final class ExtremeEvasionEvents {
 
         data.extremeEvasion$setCounterAttackEndTicks(windowTicks);
         data.extremeEvasion$setCounterAttackCharges(charges);
-        clearActiveCounterAttack(data);
+        if (!Config.enableExtremeCounterAttackFullTick) {
+            clearActiveCounterAttack(data);
+        }
         ExtremeEvasionNetwork.sendCounterAttack(player, true);
     }
 
     public static boolean hasCounterAttackBoost(Player player) {
-        return hasCounterAttack(player, getData(player));
+        EvasionData data = getData(player);
+        return hasCounterAttack(player, data)
+                || (Config.enableExtremeCounterAttackFullTick && data.extremeEvasion$isCounterAttackActive());
     }
 
     private static boolean hasCounterAttack(Player player, EvasionData data) {
@@ -430,20 +455,25 @@ public final class ExtremeEvasionEvents {
 
     private static void clearExpiredCounterAttack(Player player, EvasionData data) {
         if (data.extremeEvasion$getCounterAttackEndTicks() <= 0 && data.extremeEvasion$getCounterAttackCharges() > 0) {
-            clearCounterAttack(data);
-            if (player instanceof ServerPlayer serverPlayer) {
+            data.extremeEvasion$setCounterAttackCharges(0);
+            if (!data.extremeEvasion$isCounterAttackActive() && player instanceof ServerPlayer serverPlayer) {
                 ExtremeEvasionNetwork.sendCounterAttack(serverPlayer, false);
             }
         }
     }
 
-    private static void clearExpiredActiveCounterAttack(Player player, EvasionData data) {
-        if (!data.extremeEvasion$isCounterAttackActive() || data.extremeEvasion$isCounterAttackActiveTick()) {
-            clearActiveCounterAttack(data);
-            if (!hasCounterAttack(player, data) && player instanceof ServerPlayer serverPlayer) {
-                ExtremeEvasionNetwork.sendCounterAttack(serverPlayer, false);
-            }
+    private static void finishActiveCounterAttack(Player player, EvasionData data) {
+        clearActiveCounterAttack(data);
+        if (!hasCounterAttack(player, data) && player instanceof ServerPlayer serverPlayer) {
+            ExtremeEvasionNetwork.sendCounterAttack(serverPlayer, false);
         }
+    }
+
+    private static void activateCounterAttack(ServerPlayer player, EvasionData data, UUID targetUuid) {
+        data.extremeEvasion$setCounterAttackActive(true);
+        data.extremeEvasion$setCounterAttackActivationTick(player.server.getTickCount());
+        data.extremeEvasion$setCounterAttackTargetUuid(targetUuid);
+        consumeCounterAttack(data);
     }
 
     private static void consumeCounterAttack(EvasionData data) {
@@ -469,7 +499,6 @@ public final class ExtremeEvasionEvents {
 
     private static void clearActiveCounterAttack(EvasionData data) {
         data.extremeEvasion$setCounterAttackActive(false);
-        data.extremeEvasion$setCounterAttackActiveTick(false);
         data.extremeEvasion$setCounterAttackTargetUuid(null);
     }
 

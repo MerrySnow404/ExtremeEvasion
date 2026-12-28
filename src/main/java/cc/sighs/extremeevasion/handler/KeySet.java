@@ -6,23 +6,28 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class KeySet<T> {
     private final ResourceKey<Registry<T>> registryKey;
     private final HashSet<ResourceKey<T>> resourceKeys = new HashSet<>();
     private final HashSet<TagKey<T>> tagKeys = new HashSet<>();
-    private final HashSet<T> values = new HashSet<>();
+    private volatile Set<T> values = Set.of();
     private Registry<T> registry;
 
     public KeySet(ResourceKey<Registry<T>> registryKey) {
         this.registryKey = registryKey;
         MinecraftForge.EVENT_BUS.addListener(this::onTagsUpdated);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerStopped);
     }
 
-    public void updateKeys(List<? extends String> keys) {
+    public synchronized void updateKeys(List<? extends String> keys) {
         resourceKeys.clear();
         tagKeys.clear();
         for (var key : keys) {
@@ -44,17 +49,19 @@ public class KeySet<T> {
         updateValues(registry);
     }
 
-    public void updateValues(Registry<T> registry) {
-        values.clear();
+    public synchronized void updateValues(Registry<T> registry) {
+        this.registry = registry;
+        var resolvedValues = new HashSet<T>();
         for (var resourceKey : resourceKeys) {
             var value = registry.get(resourceKey.location());
-            values.add(value);
+            resolvedValues.add(value);
         }
         for (var tagKey : tagKeys) {
             for (var value : registry.getTagOrEmpty(tagKey)) {
-                values.add(value.get());
+                resolvedValues.add(value.get());
             }
         }
+        values = resolvedValues;
     }
 
     public boolean contains(T value) {
@@ -62,9 +69,17 @@ public class KeySet<T> {
     }
 
     private void onTagsUpdated(TagsUpdatedEvent event) {
-        var registryAccess = event.getRegistryAccess();
-        var registry = registryAccess.registryOrThrow(registryKey);
-        updateValues(registry);
-        this.registry = registry;
+        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
+            updateValues(event.getRegistryAccess().registryOrThrow(registryKey));
+        }
+    }
+
+    private void onServerAboutToStart(ServerAboutToStartEvent event) {
+        updateValues(event.getServer().registryAccess().registryOrThrow(registryKey));
+    }
+
+    private synchronized void onServerStopped(ServerStoppedEvent event) {
+        registry = null;
+        values = Set.of();
     }
 }

@@ -44,14 +44,14 @@ TimeScaleLib is optional. Install the Forge 1.20.1 version from the Modrinth pag
 
 极限闪避成功后，玩家会获得极限反击。
 
-默认情况下，极限反击会强化接下来的 `1` 次攻击：
+默认情况下，首次攻击触发极限反击并消耗 `1` 次反击次数。强化立即生效，持续到下一个服务器 tick 结束：
 
 - 可配置为必定暴击。
 - 可配置为无视护甲。
 - 触发后会立刻完成武器攻击冷却。
 - 手持物品会显示金色发光高亮。
 
-极限反击按“攻击次数”消耗，而不是按“伤害次数”消耗。攻击命中目标后，金色高亮会淡出。
+强化期间的连续命中可以作用于多个目标，共用本次反击。强化结束且反击次数用完后，金色高亮会淡出。
 
 ### 子弹时间
 
@@ -67,7 +67,7 @@ TimeScaleLib is optional. Install the Forge 1.20.1 version from the Modrinth pag
 
 ## 配置文件
 
-配置文件由 Forge 自动生成，通常位于：
+通用配置由 Forge 自动生成，通常位于：
 
 ```text
 config/extremeevasion-common.toml
@@ -114,18 +114,32 @@ extremeEvasionCooldownGuiOffsetY = -16
 ```toml
 extremeCounterAttackWindowTicks = 30
 extremeCounterAttackCharges = 1
+enableExtremeCounterAttackFullTick = true
 enableExtremeCounterAttackCritical = true
 enableExtremeCounterAttackArmorPiercing = true
 enableExtremeCounterGoldShader = true
-extremeCounterAttackDamageTypeWhitelist = ["minecraft:arrow", "minecraft:trident"]
 ```
 
 `extremeCounterAttackWindowTicks` 是极限反击可用时间，`20tick` 约等于 `1` 秒。  
-`extremeCounterAttackCharges` 是极限反击可强化的攻击次数。  
+`extremeCounterAttackCharges` 是每次极限闪避获得的反击次数。\
+`enableExtremeCounterAttackFullTick` 开启时，反击触发后持续到下一个服务器 tick 结束。设为 `false` 时，每次反击只强化触发攻击的目标，首次匹配的伤害结算后结束。\
 `enableExtremeCounterAttackCritical` 控制是否必定暴击。  
 `enableExtremeCounterAttackArmorPiercing` 控制是否无视护甲。  
 `enableExtremeCounterGoldShader` 控制是否显示手持物品金色高亮。
-`extremeCounterAttackDamageTypeWhitelist` 列出可以消耗极限反击次数的伤害类型 ID 或标签，默认允许箭矢和三叉戟；标签以 `#` 开头。
+
+### 服务端名单
+
+进入世界或启动专用服务器后，Forge 会在世界目录下生成 `serverconfig/extremeevasion-server.toml`。
+
+```toml
+extremeEvasionEntityBlacklist = ["minecraft:player", "minecraft:potion", "minecraft:area_effect_cloud"]
+extremeCounterAttackDamageTypeWhitelist = ["minecraft:arrow", "minecraft:trident"]
+```
+
+- `extremeEvasionEntityBlacklist` 列出跳过极限闪避轨迹碰撞检测的实体类型 ID 或标签。
+- `extremeCounterAttackDamageTypeWhitelist` 列出可以触发并消耗极限反击的伤害类型 ID 或标签。
+
+标签以 `#` 开头。升级前若在 `extremeevasion-common.toml` 中自定义过这两项，请先备份原值，再填入服务端配置文件。
 
 ### 子弹时间
 

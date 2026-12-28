@@ -44,6 +44,7 @@ public class ExtremeEvasion {
 
         // Register our mod's ForgeConfigSpec so that Forge can create and load the config file for us
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, Config.SERVER_SPEC);
         var modList = ModList.get();
         if (modList.isLoaded("tacz")) {
             MinecraftForge.EVENT_BUS.register(TaCZHandler.class);
