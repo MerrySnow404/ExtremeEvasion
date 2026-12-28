@@ -63,9 +63,9 @@ public interface EvasionData {
 
     void extremeEvasion$setCounterAttackActive(boolean value);
 
-    boolean extremeEvasion$isCounterAttackActiveTick();
+    int extremeEvasion$getCounterAttackActivationTick();
 
-    void extremeEvasion$setCounterAttackActiveTick(boolean value);
+    void extremeEvasion$setCounterAttackActivationTick(int value);
 
     UUID extremeEvasion$getCounterAttackTargetUuid();
 

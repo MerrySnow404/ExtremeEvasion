@@ -1,22 +1,18 @@
 package cc.sighs.extremeevasion.handler;
 
+import cc.sighs.extremeevasion.Config;
 import cc.sighs.extremeevasion.ExtremeEvasionEvents;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
-
 public final class EchoHandler {
-    public static final KeySet<EntityType<?>> ENTITY_TYPE_BLACKLIST = new KeySet<>(Registries.ENTITY_TYPE);
     public static final ThreadLocal<Boolean> modifiesBoundingBoxAndPos = ThreadLocal.withInitial(() -> false);
     public static Entity currentEntity;
 
     public static boolean shouldModifyFor(Entity entity) {
-        return !ENTITY_TYPE_BLACKLIST.contains(entity.getType());
+        return !Config.ENTITY_TYPE_BLACKLIST.contains(entity.getType());
     }
 
     public static boolean shouldModifyBoundingBox(Object object) {
@@ -38,9 +34,5 @@ public final class EchoHandler {
 
     public static boolean shouldModifyPosition(Player player) {
         return modifiesBoundingBoxAndPos.get() && currentEntity != null && ExtremeEvasionEvents.hasActiveExtremeEvasionWindow(player);
-    }
-
-    public static void reloadEntityTypeBlacklist(List<? extends String> entries) {
-        ENTITY_TYPE_BLACKLIST.updateKeys(entries);
     }
 }

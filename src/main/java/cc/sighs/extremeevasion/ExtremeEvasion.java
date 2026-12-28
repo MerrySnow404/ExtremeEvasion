@@ -47,6 +47,7 @@ public class ExtremeEvasion {
         }
 
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, Config.SERVER_SPEC);
 
         var modList = ModList.get();
         if (modList.isLoaded("tacz")) {

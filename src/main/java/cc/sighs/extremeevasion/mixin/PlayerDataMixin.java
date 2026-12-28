@@ -40,7 +40,7 @@ public class PlayerDataMixin implements EvasionData {
     @Unique
     private boolean extremeEvasion$counterAttackActive;
     @Unique
-    private boolean extremeEvasion$counterAttackActiveTick;
+    private int extremeEvasion$counterAttackActivationTick;
     @Unique
     private UUID extremeEvasion$counterAttackTargetUuid;
     @Unique
@@ -199,13 +199,13 @@ public class PlayerDataMixin implements EvasionData {
     }
 
     @Override
-    public boolean extremeEvasion$isCounterAttackActiveTick() {
-        return extremeEvasion$counterAttackActiveTick;
+    public int extremeEvasion$getCounterAttackActivationTick() {
+        return extremeEvasion$counterAttackActivationTick;
     }
 
     @Override
-    public void extremeEvasion$setCounterAttackActiveTick(boolean value) {
-        extremeEvasion$counterAttackActiveTick = value;
+    public void extremeEvasion$setCounterAttackActivationTick(int value) {
+        extremeEvasion$counterAttackActivationTick = value;
     }
 
     @Override

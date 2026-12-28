@@ -1,8 +1,9 @@
 package cc.sighs.extremeevasion;
 
-import cc.sighs.extremeevasion.handler.EchoHandler;
 import cc.sighs.extremeevasion.handler.KeySet;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -10,6 +11,7 @@ import java.util.List;
 
 public final class Config {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
+    private static final ModConfigSpec.Builder SERVER_BUILDER = new ModConfigSpec.Builder();
 
     private static final ModConfigSpec.IntValue MINIMUM_EXTREME_EVASION_WINDOW_TICKS = BUILDER
             .comment(
@@ -85,6 +87,13 @@ public final class Config {
             )
             .defineInRange("extremeCounterAttackCharges", 1, 0, 100);
 
+    private static final ModConfigSpec.BooleanValue ENABLE_EXTREME_COUNTER_ATTACK_FULL_TICK = BUILDER
+            .comment(
+                    "Whether a triggered Extreme Counter empowers attacks until the end of the next server tick.",
+                    "极限反击触发后，是否持续强化攻击直到下一个服务器 tick 结束。"
+            )
+            .define("enableExtremeCounterAttackFullTick", true);
+
     private static final ModConfigSpec.BooleanValue ENABLE_EXTREME_COUNTER_ATTACK_CRITICAL = BUILDER
             .comment(
                     "Whether Extreme Counter forces empowered attacks to become critical hits.",
@@ -105,14 +114,6 @@ public final class Config {
                     "极限反击激活期间，是否给手持物品渲染金色发光着色器。"
             )
             .define("enableExtremeCounterGoldShader", true);
-
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> EXTREME_COUNTER_ATTACK_DAMAGE_TYPE_WHITELIST = BUILDER
-            .comment(
-                    "Damage type ids or tags that can consume and trigger Extreme Counter. Prefix tags with #.",
-                    "可以消耗并触发极限反击的伤害类型 ID 或标签；标签请以 # 开头。"
-            )
-            .defineList("extremeCounterAttackDamageTypeWhitelist", List.of("minecraft:arrow", "minecraft:trident"), () -> "", value -> value instanceof String);
-    public static final KeySet<net.minecraft.world.damagesource.DamageType> EXTREME_COUNTER_ATTACK_DAMAGE_TYPES = new KeySet<>(Registries.DAMAGE_TYPE);
 
     private static final ModConfigSpec.BooleanValue ENABLE_BULLET_TIME = BUILDER
             .comment(
@@ -184,13 +185,6 @@ public final class Config {
             )
             .define("enableTrajectoryAabbDebugRendering", false);
 
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> EXTREME_EVASION_ENTITY_BLACKLIST = BUILDER
-            .comment(
-                    "Entity type ids or tags excluded from extreme evasion trajectory collision checks. Prefix tags with #.",
-                    "不参与极限闪避轨迹碰撞检测的实体类型 ID 或标签；标签请以 # 开头。"
-            )
-            .defineList("extremeEvasionEntityBlacklist", List.of("minecraft:player"), () -> "", value -> value instanceof String);
-
     private static final ModConfigSpec.DoubleValue BULLET_TIME_TRIGGER_SOUND_VOLUME = BUILDER
             .comment(
                     "Volume of the bullet-time trigger sound.",
@@ -207,6 +201,25 @@ public final class Config {
 
     static final ModConfigSpec SPEC = BUILDER.build();
 
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> EXTREME_EVASION_ENTITY_BLACKLIST = SERVER_BUILDER
+            .comment(
+                    "Entity type ids or tags excluded from extreme evasion trajectory collision checks. Prefix tags with #.",
+                    "不参与极限闪避轨迹碰撞检测的实体类型 ID 或标签；标签请以 # 开头。"
+            )
+            .defineList("extremeEvasionEntityBlacklist", List.of("minecraft:player", "minecraft:potion", "minecraft:area_effect_cloud"), () -> "", value -> value instanceof String);
+
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> EXTREME_COUNTER_ATTACK_DAMAGE_TYPE_WHITELIST = SERVER_BUILDER
+            .comment(
+                    "Damage type ids or tags that can consume and trigger Extreme Counter. Prefix tags with #.",
+                    "可以消耗并触发极限反击的伤害类型 ID 或标签；标签请以 # 开头。"
+            )
+            .defineList("extremeCounterAttackDamageTypeWhitelist", List.of("minecraft:arrow", "minecraft:trident"), () -> "", value -> value instanceof String);
+
+    static final ModConfigSpec SERVER_SPEC = SERVER_BUILDER.build();
+
+    public static final KeySet<EntityType<?>> ENTITY_TYPE_BLACKLIST = new KeySet<>(Registries.ENTITY_TYPE);
+    public static final KeySet<DamageType> EXTREME_COUNTER_ATTACK_DAMAGE_TYPES = new KeySet<>(Registries.DAMAGE_TYPE);
+
     public static int minimumExtremeEvasionWindowTicks;
     public static int maximumExtremeEvasionWindowTicks;
     public static int extremeEvasionCooldownTicks;
@@ -218,6 +231,7 @@ public final class Config {
     public static int extremeEvasionCooldownGuiOffsetY;
     public static int extremeCounterAttackWindowTicks;
     public static int extremeCounterAttackCharges;
+    public static boolean enableExtremeCounterAttackFullTick;
     public static boolean enableExtremeCounterAttackCritical;
     public static boolean enableExtremeCounterAttackArmorPiercing;
     public static boolean enableExtremeCounterGoldShader;
@@ -231,12 +245,25 @@ public final class Config {
     public static boolean enableBulletTimeScreenShader;
     public static boolean enableBulletTimeTriggerSound;
     public static boolean enableTrajectoryAabbDebugRendering;
-    public static List<? extends String> extremeEvasionEntityBlacklist;
-    public static List<? extends String> extremeCounterAttackDamageTypeWhitelist;
+    public static List<? extends String> extremeEvasionEntityBlacklist = List.of();
+    public static List<? extends String> extremeCounterAttackDamageTypeWhitelist = List.of();
     public static float bulletTimeTriggerSoundVolume;
     public static float bulletTimeTriggerSoundPitch;
 
     public static void onLoad(ModConfigEvent event) {
+        var spec = event.getConfig().getSpec();
+        if (spec == SERVER_SPEC) {
+            if (event instanceof ModConfigEvent.Unloading) {
+                updateServerLists(List.of(), List.of());
+            } else {
+                updateServerLists(EXTREME_EVASION_ENTITY_BLACKLIST.get(), EXTREME_COUNTER_ATTACK_DAMAGE_TYPE_WHITELIST.get());
+            }
+        } else if (spec == SPEC && !(event instanceof ModConfigEvent.Unloading)) {
+            loadCommonConfig();
+        }
+    }
+
+    private static void loadCommonConfig() {
         minimumExtremeEvasionWindowTicks = MINIMUM_EXTREME_EVASION_WINDOW_TICKS.get();
         maximumExtremeEvasionWindowTicks = Math.max(
                 MAXIMUM_EXTREME_EVASION_WINDOW_TICKS.get(),
@@ -251,6 +278,7 @@ public final class Config {
         extremeEvasionCooldownGuiOffsetY = EXTREME_EVASION_COOLDOWN_GUI_OFFSET_Y.get();
         extremeCounterAttackWindowTicks = EXTREME_COUNTER_ATTACK_WINDOW_TICKS.get();
         extremeCounterAttackCharges = EXTREME_COUNTER_ATTACK_CHARGES.get();
+        enableExtremeCounterAttackFullTick = ENABLE_EXTREME_COUNTER_ATTACK_FULL_TICK.get();
         enableExtremeCounterAttackCritical = ENABLE_EXTREME_COUNTER_ATTACK_CRITICAL.get();
         enableExtremeCounterAttackArmorPiercing = ENABLE_EXTREME_COUNTER_ATTACK_ARMOR_PIERCING.get();
         enableExtremeCounterGoldShader = ENABLE_EXTREME_COUNTER_GOLD_SHADER.get();
@@ -264,11 +292,14 @@ public final class Config {
         enableBulletTimeScreenShader = ENABLE_BULLET_TIME_SCREEN_SHADER.get();
         enableBulletTimeTriggerSound = ENABLE_BULLET_TIME_TRIGGER_SOUND.get();
         enableTrajectoryAabbDebugRendering = ENABLE_TRAJECTORY_AABB_DEBUG_RENDERING.get();
-        extremeEvasionEntityBlacklist = EXTREME_EVASION_ENTITY_BLACKLIST.get();
-        extremeCounterAttackDamageTypeWhitelist = EXTREME_COUNTER_ATTACK_DAMAGE_TYPE_WHITELIST.get();
-        EXTREME_COUNTER_ATTACK_DAMAGE_TYPES.updateKeys(extremeCounterAttackDamageTypeWhitelist);
         bulletTimeTriggerSoundVolume = BULLET_TIME_TRIGGER_SOUND_VOLUME.get().floatValue();
         bulletTimeTriggerSoundPitch = BULLET_TIME_TRIGGER_SOUND_PITCH.get().floatValue();
-        EchoHandler.reloadEntityTypeBlacklist(extremeEvasionEntityBlacklist);
+    }
+
+    private static void updateServerLists(List<? extends String> entityBlacklist, List<? extends String> damageTypeWhitelist) {
+        extremeEvasionEntityBlacklist = entityBlacklist;
+        extremeCounterAttackDamageTypeWhitelist = damageTypeWhitelist;
+        ENTITY_TYPE_BLACKLIST.updateKeys(entityBlacklist);
+        EXTREME_COUNTER_ATTACK_DAMAGE_TYPES.updateKeys(damageTypeWhitelist);
     }
 }
