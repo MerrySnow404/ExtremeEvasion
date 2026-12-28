@@ -1,5 +1,7 @@
 {
-  "targets": ["swap"],
+  "targets": [
+    "swap"
+  ],
   "passes": [
     {
       "name": "extremeevasion:bullet_time",
@@ -8,7 +10,9 @@
       "uniforms": [
         {
           "name": "IntensityAmount",
-          "values": [ 0.0 ]
+          "values": [
+            0.0
+          ]
         }
       ]
     },
